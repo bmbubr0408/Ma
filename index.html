@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>2026麻將統計助手</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&display=swap');
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background-color: #f5f5f5;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .calendar-grid {
+            display: grid;
+            grid-template-columns: repeat(7, 1fr);
+        }
+        .loading-overlay {
+            position: fixed;
+            inset: 0;
+            background: #991b1b;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+            color: #fcd34d;
+            transition: opacity 0.5s ease;
+        }
+        .loading-overlay.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+        input::-webkit-outer-spin-button,
+        input::-webkit-inner-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+    </style>
+</head>
+<body class="pb-10">
+
+    <div id="loading" class="loading-overlay">
+        <div class="text-6xl mb-4 animate-bounce">🀄</div>
+        <p class="text-xl font-bold tracking-widest">正在載入發財金...</p>
+        <p id="error-msg" class="text-xs mt-4 text-amber-200/50 px-6 text-center"></p>
+    </div>
+
+    <header class="bg-red-700 text-amber-200 p-6 rounded-b-[2rem] shadow-xl text-center relative overflow-hidden">
+        <div class="absolute top-[-10px] left-[-10px] text-7xl opacity-10 rotate-12">🀅</div>
+        <div class="absolute bottom-[-10px] right-[-10px] text-7xl opacity-10 -rotate-12">🀄</div>
+        <h1 class="text-2xl font-black">2026 麻將統計助手</h1>
+        <p class="text-xs mt-1 text-red-100 opacity-80">祝您把把自摸，場場大贏</p>
+    </header>
+
+    <main class="max-w-md mx-auto px-4 mt-6 space-y-6">
+        <div class="grid grid-cols-2 gap-3">
+            <div class="bg-white p-4 rounded-2xl shadow-sm border-l-4 border-amber-500">
+                <p class="text-[10px] text-gray-500 font-bold uppercase">年度總結</p>
+                <p id="yearly-total" class="text-xl font-black text-gray-800">0</p>
+            </div>
+            <div class="bg-white p-4 rounded-2xl shadow-sm border-l-4 border-red-500">
+                <p id="monthly-label" class="text-[10px] text-gray-500 font-bold uppercase">1月盈虧</p>
+                <p id="monthly-net" class="text-xl font-black text-gray-800">0</p>
+            </div>
+        </div>
+
+        <div class="bg-red-50 p-4 rounded-2xl border border-red-100 flex justify-around text-center">
+            <div>
+                <p class="text-[10px] text-gray-400 font-bold">本月贏錢</p>
+                <p id="monthly-win" class="text-lg font-bold text-green-600">+0</p>
+            </div>
+            <div class="w-px bg-red-200 h-10"></div>
+            <div>
+                <p class="text-[10px] text-gray-400 font-bold">本月輸錢</p>
+                <p id="monthly-loss" class="text-lg font-bold text-red-600">-0</p>
+            </div>
+        </div>
+
+        <section class="bg-white rounded-3xl shadow-md p-4 border border-amber-100">
+            <div class="flex items-center justify-between mb-4">
+                <button onclick="changeMonth(-1)" class="p-2 text-red-700 font-bold">◀</button>
+                <h2 id="calendar-title" class="text-lg font-bold text-gray-800">2026年 1月</h2>
+                <button onclick="changeMonth(1)" class="p-2 text-red-700 font-bold">▶</button>
+            </div>
+            <div class="calendar-grid text-center mb-2">
+                <div class="text-[10px] font-bold text-gray-400">日</div>
+                <div class="text-[10px] font-bold text-gray-400">一</div>
+                <div class="text-[10px] font-bold text-gray-400">二</div>
+                <div class="text-[10px] font-bold text-gray-400">三</div>
+                <div class="text-[10px] font-bold text-gray-400">四</div>
+                <div class="text-[10px] font-bold text-gray-400">五</div>
+                <div class="text-[10px] font-bold text-gray-400">六</div>
+            </div>
+            <div id="calendar-days" class="calendar-grid gap-1"></div>
+        </section>
+
+        <section id="action-panel" class="bg-white rounded-3xl shadow-xl p-6 border-t-8 border-red-700">
+            <div class="flex justify-between items-center mb-4">
+                <h3 id="selected-date-text" class="text-base font-black text-gray-800">選擇日期</h3>
+                <button id="delete-btn" onclick="deleteRecord()" class="hidden text-red-400 text-sm font-bold">刪除紀錄</button>
+            </div>
+
+            <div id="record-form" class="space-y-4">
+                <div id="stakes-options" class="flex flex-wrap gap-2">
+                    <button onclick="setStakes('200/50')" class="stake-btn px-3 py-1.5 rounded-full text-[10px] font-bold bg-amber-500 text-white shadow-md">200/50</button>
+                    <button onclick="setStakes('300/100')" class="stake-btn px-3 py-1.5 rounded-full text-[10px] font-bold bg-gray-100 text-gray-500">300/100</button>
+                    <button onclick="setStakes('500/100')" class="stake-btn px-3 py-1.5 rounded-full text-[10px] font-bold bg-gray-100 text-gray-500">500/100</button>
+                    <button onclick="setStakes('600/100')" class="stake-btn px-3 py-1.5 rounded-full text-[10px] font-bold bg-gray-100 text-gray-500">600/100</button>
+                    <button onclick="setStakes('1000/100')" class="stake-btn px-3 py-1.5 rounded-full text-[10px] font-bold bg-gray-100 text-gray-500">1000/100</button>
+                </div>
+
+                <div class="relative">
+                    <input id="amount-input" type="number" inputmode="numeric" placeholder="輸入金額..." class="w-full bg-gray-50 border-2 border-gray-100 rounded-2xl py-4 px-6 text-2xl font-bold focus:border-amber-400 focus:outline-none">
+                    <span class="absolute right-4 top-1/2 -translate-y-1/2 text-gray-300 font-bold">元</span>
+                </div>
+
+                <div class="grid grid-cols-2 gap-4">
+                    <button onclick="saveRecord(true)" class="bg-green-600 text-white py-4 rounded-2xl font-black shadow-lg active:scale-95 transition-all">贏錢</button>
+                    <button onclick="saveRecord(false)" class="bg-red-600 text-white py-4 rounded-2xl font-black shadow-lg active:scale-95 transition-all">輸錢</button>
+                </div>
+            </div>
+
+            <div id="record-view" class="hidden bg-gray-50 p-6 rounded-2xl text-center space-y-2 border border-dashed border-gray-200">
+                <p id="view-stakes" class="text-xs text-gray-500 font-bold">今日戰果</p>
+                <p id="view-amount" class="text-4xl font-black">0</p>
+                <p id="view-lucky" class="text-xl pt-2">💰 大吉大利</p>
+            </div>
+        </section>
+
+        <footer class="text-center text-gray-400 text-[10px] py-4">
+            <p id="user-display">正在建立安全連線...</p>
+        </footer>
+    </main>
+
+    <div class="fixed bottom-6 right-6 bg-amber-500 text-white w-14 h-14 rounded-full shadow-2xl flex items-center justify-center text-2xl animate-bounce border-4 border-white">發</div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, collection, onSnapshot, setDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // 安全取得 Firebase Config 的函數
+        function getFirebaseConfig() {
+            try {
+                if (typeof __firebase_config !== 'undefined') {
+                    return JSON.parse(__firebase_config);
+                }
+            } catch (e) { console.error("Config parse error", e); }
+            return null;
+        }
+
+        const config = getFirebaseConfig();
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'mahjong-2026-default';
+
+        if (!config) {
+            document.getElementById('error-msg').innerText = "環境配置遺失，請確保在正確的環境中運行。";
+            // 如果是在 GitHub Pages 且沒有配置，則無法連線資料庫，
+            // 這裡可以選擇提醒用戶，或者引導至有配置的預覽環境。
+        }
+
+        const app = initializeApp(config);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+
+        let user = null;
+        let records = {};
+        let viewDate = new Date(2026, 0, 1);
+        let selectedDate = new Date();
+        if (selectedDate.getFullYear() !== 2026) selectedDate = new Date(2026, 0, 1);
+        let currentStakes = '200/50';
+
+        async function initAuth() {
+            try {
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+            } catch (err) { 
+                console.error("Auth Error:", err); 
+                document.getElementById('error-msg').innerText = "登入失敗：" + err.message;
+            }
+        }
+
+        onAuthStateChanged(auth, (u) => {
+            user = u;
+            if (user) {
+                document.getElementById('user-display').innerText = `雲端同步中 (ID: ${user.uid.substring(0,6)})`;
+                listenToData();
+            }
+        });
+
+        function listenToData() {
+            if (!user) return;
+            const q = collection(db, 'artifacts', appId, 'users', user.uid, 'mahjong_records');
+            onSnapshot(q, (snapshot) => {
+                records = {};
+                snapshot.forEach(doc => { records[doc.id] = doc.data(); });
+                renderCalendar();
+                updateStats();
+                updateActionPanel();
+                // 延遲一點點隱藏加載畫面，感覺比較順
+                setTimeout(() => {
+                    document.getElementById('loading').classList.add('hidden');
+                }, 300);
+            }, (err) => { 
+                console.error("Data Error:", err);
+                document.getElementById('error-msg').innerText = "資料讀取失敗，請重新整理";
+            });
+        }
+
+        function formatDate(date) {
+            return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+        }
+
+        window.changeMonth = (delta) => {
+            viewDate.setMonth(viewDate.getMonth() + delta);
+            renderCalendar();
+            updateStats();
+        };
+
+        window.setStakes = (s) => {
+            currentStakes = s;
+            document.querySelectorAll('.stake-btn').forEach(btn => {
+                if (btn.innerText === s) {
+                    btn.classList.add('bg-amber-500', 'text-white', 'shadow-md');
+                    btn.classList.remove('bg-gray-100', 'text-gray-500');
+                } else {
+                    btn.classList.remove('bg-amber-500', 'text-white', 'shadow-md');
+                    btn.classList.add('bg-gray-100', 'text-gray-500');
+                }
+            });
+        };
+
+        function renderCalendar() {
+            const year = viewDate.getFullYear();
+            const month = viewDate.getMonth();
+            document.getElementById('calendar-title').innerText = `${year}年 ${month + 1}月`;
+            const container = document.getElementById('calendar-days');
+            container.innerHTML = '';
+            const firstDay = new Date(year, month, 1).getDay();
+            const daysInMonth = new Date(year, month + 1, 0).getDate();
+            for (let i = 0; i < firstDay; i++) container.innerHTML += `<div class="h-10"></div>`;
+            for (let d = 1; d <= daysInMonth; d++) {
+                const date = new Date(year, month, d);
+                const key = formatDate(date);
+                const hasRecord = records[key];
+                const isSelected = formatDate(selectedDate) === key;
+                const btn = document.createElement('button');
+                btn.className = `relative h-11 w-full flex flex-col items-center justify-center rounded-xl transition-all ${isSelected ? 'bg-amber-500 text-white shadow-lg z-10 scale-105' : 'hover:bg-red-50 text-gray-800'}`;
+                btn.innerHTML = `<span class="text-xs font-bold">${d}</span>`;
+                if (hasRecord) btn.innerHTML += `<div class="w-1.5 h-1.5 rounded-full mt-0.5 ${hasRecord.amount >= 0 ? 'bg-green-500' : 'bg-red-500'}"></div>`;
+                btn.onclick = () => { selectedDate = date; renderCalendar(); updateActionPanel(); };
+                container.appendChild(btn);
+            }
+        }
+
+        function updateStats() {
+            let yearly = 0, mWin = 0, mLoss = 0;
+            const currentM = viewDate.getMonth();
+            Object.entries(records).forEach(([dateKey, data]) => {
+                yearly += data.amount;
+                const d = new Date(dateKey);
+                if (d.getFullYear() === 2026 && d.getMonth() === currentM) {
+                    if (data.amount >= 0) mWin += data.amount; else mLoss += Math.abs(data.amount);
+                }
+            });
+            document.getElementById('yearly-total').innerText = (yearly >= 0 ? '+' : '') + yearly;
+            document.getElementById('monthly-label').innerText = `${currentM + 1}月盈虧`;
+            document.getElementById('monthly-net').innerText = (mWin - mLoss >= 0 ? '+' : '') + (mWin - mLoss);
+            document.getElementById('monthly-win').innerText = `+${mWin}`;
+            document.getElementById('monthly-loss').innerText = `-${mLoss}`;
+            document.getElementById('yearly-total').className = `text-xl font-black ${yearly >= 0 ? 'text-green-600' : 'text-red-600'}`;
+            document.getElementById('monthly-net').className = `text-xl font-black ${mWin - mLoss >= 0 ? 'text-green-600' : 'text-red-600'}`;
+        }
+
+        function updateActionPanel() {
+            const key = formatDate(selectedDate), record = records[key];
+            document.getElementById('selected-date-text').innerText = key + " 紀錄";
+            if (record) {
+                document.getElementById('record-form').classList.add('hidden');
+                document.getElementById('record-view').classList.remove('hidden');
+                document.getElementById('delete-btn').classList.remove('hidden');
+                document.getElementById('view-stakes').innerText = `今日戰果 (${record.stakes})`;
+                document.getElementById('view-amount').innerText = (record.amount >= 0 ? '+' : '') + record.amount;
+                document.getElementById('view-amount').className = `text-4xl font-black ${record.amount >= 0 ? 'text-green-600' : 'text-red-600'}`;
+                document.getElementById('view-lucky').innerText = record.amount >= 0 ? '💰 大吉大利' : '💸 財散人安樂';
+            } else {
+                document.getElementById('record-form').classList.remove('hidden');
+                document.getElementById('record-view').classList.add('hidden');
+                document.getElementById('delete-btn').classList.add('hidden');
+                document.getElementById('amount-input').value = '';
+            }
+        }
+
+        window.saveRecord = async (isWin) => {
+            if (!user) return;
+            const amountInput = document.getElementById('amount-input');
+            const val = parseInt(amountInput.value);
+            if (isNaN(val) || val <= 0) return;
+            await setDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'mahjong_records', formatDate(selectedDate)), {
+                stakes: currentStakes, amount: isWin ? val : -val, timestamp: Date.now()
+            });
+        };
+
+        window.deleteRecord = async () => {
+            if (!user) return;
+            if (confirm("確定要刪除這筆紀錄嗎？")) {
+                await deleteDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'mahjong_records', formatDate(selectedDate)));
+            }
+        };
+
+        initAuth();
+    </script>
+</body>
+</html>
+
